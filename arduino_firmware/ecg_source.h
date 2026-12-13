@@ -1,249 +1,27 @@
 // ============================================================================
-//  ecg_source.h  -  ECG SAMPLE SOURCE  (swap this file's guts for BMD101 later)
+//  ecg_source.h  -  CHOOSE THE ECG SOURCE HERE
 // ============================================================================
-//  The rest of the sketch only calls:
-//        ecgSourceBegin();
-//        uint16_t s = generateECGSample();     // returns ONE sample, 250 Hz pace
+//  Every source provides the same four functions; the rest of the sketch
+//  (ecg_nano.ino, ecg_ble.h, the BLE protocol, the Flutter app) never changes:
 //
-//  Output encoding: raw uint16, 32768 = 0 mV, 1 LSB = 1 microvolt
-//  (see ecg_protocol.h).
+//     void ecgSourceBegin();         // init hardware / timers
+//     void ecgSourceService();       // call as often as possible; pushes finished
+//                                    //   250 Hz samples into the FIFO (ecg_fifo.h)
+//     void ecgSourcePrintStatus();   // optional one-line debug text (1x/second)
+//     const char* ecgSourceName();
 //
-//  TO USE A REAL BMD101 LATER: replace the body of generateECGSample() with
-//  a function that returns the latest BMD101 sample converted to that same
-//  encoding (see README, step 12). Nothing in the BLE code changes.
+//  Sample encoding pushed into the FIFO (see ecg_protocol.h):
+//     raw uint16, 32768 = 0 mV, 1 LSB = 1 microvolt, 250 Hz.
 // ============================================================================
 #pragma once
-#include <Arduino.h>
+
+#define ECG_SOURCE_BMD101 1     // 1 = real BMD101 on Serial1,  0 = prerecorded simulation
+
 #include "ecg_protocol.h"
+#include "ecg_fifo.h"
 
-// One prerecorded beat: 200 samples @ 250 Hz = 0.8 s = 75 bpm.
-// Values are in microvolts + 32768. Shape (mV): P ~ +0.12, Q ~ -0.15,
-// R ~ +1.2, S ~ -0.25, T ~ +0.3, baseline 0.
-static const uint16_t ECG_BEAT[] PROGMEM = {
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32769,
-    32769,
-    32770,
-    32771,
-    32773,
-    32775,
-    32778,
-    32782,
-    32787,
-    32794,
-    32801,
-    32811,
-    32821,
-    32832,
-    32844,
-    32855,
-    32866,
-    32875,
-    32882,
-    32886,
-    32888,
-    32886,
-    32882,
-    32875,
-    32866,
-    32855,
-    32844,
-    32832,
-    32821,
-    32811,
-    32801,
-    32794,
-    32787,
-    32782,
-    32778,
-    32775,
-    32773,
-    32771,
-    32770,
-    32769,
-    32769,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32767,
-    32764,
-    32757,
-    32744,
-    32721,
-    32692,
-    32668,
-    32672,
-    32730,
-    32865,
-    33084,
-    33365,
-    33651,
-    33867,
-    33943,
-    33849,
-    33613,
-    33305,
-    33006,
-    32772,
-    32630,
-    32574,
-    32581,
-    32622,
-    32671,
-    32712,
-    32740,
-    32756,
-    32763,
-    32767,
-    32768,
-    32768,
-    32769,
-    32769,
-    32769,
-    32770,
-    32770,
-    32771,
-    32772,
-    32773,
-    32774,
-    32776,
-    32778,
-    32780,
-    32783,
-    32787,
-    32791,
-    32796,
-    32802,
-    32809,
-    32816,
-    32825,
-    32835,
-    32846,
-    32857,
-    32870,
-    32884,
-    32899,
-    32914,
-    32930,
-    32946,
-    32962,
-    32978,
-    32994,
-    33008,
-    33022,
-    33034,
-    33045,
-    33054,
-    33061,
-    33065,
-    33068,
-    33068,
-    33065,
-    33061,
-    33054,
-    33045,
-    33034,
-    33022,
-    33008,
-    32994,
-    32978,
-    32962,
-    32946,
-    32930,
-    32914,
-    32899,
-    32884,
-    32870,
-    32857,
-    32846,
-    32835,
-    32825,
-    32816,
-    32809,
-    32802,
-    32796,
-    32791,
-    32787,
-    32783,
-    32780,
-    32778,
-    32776,
-    32774,
-    32773,
-    32772,
-    32771,
-    32770,
-    32770,
-    32769,
-    32769,
-    32769,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-    32768,
-};
-static const uint16_t ECG_BEAT_LEN = sizeof(ECG_BEAT) / sizeof(ECG_BEAT[0]);
-
-static uint16_t ecgBeatIndex = 0;
-
-void ecgSourceBegin()
-{
-  ecgBeatIndex = 0;
-  // BMD101 later: initialise UART / SPI / driver here.
-}
-
-// Returns the next ECG sample. The caller guarantees it is called at 250 Hz.
-uint16_t generateECGSample()
-{
-  uint16_t v = pgm_read_word(&ECG_BEAT[ecgBeatIndex]);
-  ecgBeatIndex++;
-  if (ecgBeatIndex >= ECG_BEAT_LEN)
-    ecgBeatIndex = 0; // loop forever
-  return v;
-}
-
-// Future replacement (sketch only, not compiled):
-// uint16_t readBMD101Sample() {
-//   int16_t adc = bmd101LatestSample();            // from your driver
-//   int32_t microvolts = convertToMicrovolts(adc); // per BMD101 datasheet
-//   return (uint16_t)constrain(microvolts + ECG_RAW_ZERO_MV, 0, 65535);
-// }
+#if ECG_SOURCE_BMD101
+  #include "ecg_source_bmd101.h"
+#else
+  #include "ecg_source_sim.h"
+#endif

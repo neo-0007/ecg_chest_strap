@@ -30,20 +30,20 @@
 #pragma once
 #include <Arduino.h>
 
-#define ECG_DEVICE_NAME "ECG-Nano"
-#define ECG_SERVICE_UUID "9f1c0001-5a3e-4c1b-8d52-3b7a1e0c0001"
-#define ECG_DATA_CHAR_UUID "9f1c0002-5a3e-4c1b-8d52-3b7a1e0c0001"
+#define ECG_DEVICE_NAME        "ECG-Nano"
+#define ECG_SERVICE_UUID       "9f1c0001-5a3e-4c1b-8d52-3b7a1e0c0001"
+#define ECG_DATA_CHAR_UUID     "9f1c0002-5a3e-4c1b-8d52-3b7a1e0c0001"
 
-const uint8_t ECG_PACKET_MAGIC = 0xEC;
-const uint8_t ECG_PROTOCOL_VERSION = 0x01;
-const uint16_t ECG_SAMPLE_RATE_HZ = 250;
+const uint8_t  ECG_PACKET_MAGIC     = 0xEC;
+const uint8_t  ECG_PROTOCOL_VERSION = 0x01;
+const uint16_t ECG_SAMPLE_RATE_HZ   = 250;
 
 // Samples per notification. 10 samples -> 25-byte packets -> 25 packets/s.
 // NOTE: if the BLE ATT MTU stays at the default 23 bytes, only 20 bytes of payload
 // fit. In that case set this to 7 (19 bytes); see README troubleshooting.
-const uint8_t ECG_SAMPLES_PER_PACKET = 10;
+const uint8_t  ECG_SAMPLES_PER_PACKET = 10;
 
-const uint8_t ECG_HEADER_SIZE = 5;
-const uint16_t ECG_MAX_PACKET_SIZE = ECG_HEADER_SIZE + 2 * ECG_SAMPLES_PER_PACKET;
+const uint8_t  ECG_HEADER_SIZE      = 5;
+const uint16_t ECG_MAX_PACKET_SIZE  = ECG_HEADER_SIZE + 2 * ECG_SAMPLES_PER_PACKET;
 
-const uint16_t ECG_RAW_ZERO_MV = 32768; // raw value that means 0 mV
+const uint16_t ECG_RAW_ZERO_MV      = 32768;   // raw value that means 0 mV
