@@ -21,6 +21,7 @@
 #include <Arduino.h>
 #include "ecg_protocol.h"
 #include "ecg_fifo.h"
+#include "ecg_filter.h"
 
 // ---------------- Configuration ----------------
 #define BMD101_PIN_CS    10          // active HIGH
@@ -29,10 +30,13 @@ static const unsigned long BMD101_BAUD       = 57600;
 static const unsigned long PACKET_TIMEOUT_MS = 100;   // resync if a packet stalls
 static const float BMD101_SAMPLE_RATE_HZ     = 512.0f;
 
-// NeuroSky's documented conversion for BMD10x ECG raw values:
-//     microvolts = raw * 18.3 / 128
-// The actual gain can differ from nominal by about +-5 %, so absolute mV
-// values are approximate (shape and timing are what matter for this viewer).
+// Conversion for BMD10x ECG raw values:   microvolts = raw * 18.3 / 128
+//   - "128" = the chip's fixed gain (BMD101 datasheet, Table 4 note 3: "Gain = 128").
+//   - "18.3" is NOT in the datasheet; it comes from NeuroSky's support article
+//     "How to convert raw values to voltage" (also says gain may be off by ~+-5 %).
+//   - Sanity check: datasheet input range 8 mVp-p / 0.143 uV per count = ~56 000
+//     counts, i.e. most of the 16-bit span, so the constant is plausible.
+// Absolute mV is therefore approximate; shape and timing are what this viewer shows.
 static const float BMD101_UV_PER_COUNT = 18.3f / 128.0f;      // ~0.143 uV/count
 
 // ---------------- Packet parser (from the tested standalone sketch) ----------------
@@ -49,7 +53,7 @@ static unsigned long bmdLastByteMs = 0;
 
 // Latest values + statistics (printed once per second, not per sample)
 static uint8_t  bmdHeartRate = 0;
-static uint8_t  bmdSignalQuality = 200;      // 200 = electrodes off, 0 = good
+static uint8_t  bmdSignalQuality = 0;        // code 0x02 value - meaning: see README
 static uint32_t bmdGoodPackets = 0, bmdBadPackets = 0, bmdRawSamples = 0, bmdOutSamples = 0;
 static uint32_t bmdPrevRaw = 0, bmdPrevOut = 0;
 
@@ -66,7 +70,7 @@ static void bmdEmitOutput(float microvolts) {
   long v = lroundf(microvolts) + (long)ECG_RAW_ZERO_MV;
   if (v < 0) v = 0;
   if (v > 65535) v = 65535;
-  ecgFifoPush((uint16_t)v);
+  ecgEmitSample((uint16_t)v);       // moving-average filter, then FIFO (ecg_filter.h)
   bmdOutSamples++;
 }
 
@@ -105,7 +109,7 @@ static void bmdParsePayload(const uint8_t* buf, uint8_t len) {
     } else {                                         // single-byte row: [code][value]
       if (i >= len) break;
       uint8_t val = buf[i++];
-      if (code == 0x02)      bmdSignalQuality = val; // 0 = good, 200 = electrodes off
+      if (code == 0x02)      bmdSignalQuality = val; // datasheet: 0 = sensor off, 200 = sensor on (verify!)
       else if (code == 0x03) bmdHeartRate = val;     // BPM
     }
   }
@@ -181,7 +185,7 @@ void ecgSourcePrintStatus() {
   Serial.print(" goodPkt="); Serial.print(bmdGoodPackets);
   Serial.print(" badPkt=");  Serial.print(bmdBadPackets);
   Serial.print(" HR=");      Serial.print(bmdHeartRate);
-  Serial.print(" SQ=");      Serial.print(bmdSignalQuality);             // 0 good, 200 leads off
+  Serial.print(" SQ=");      Serial.print(bmdSignalQuality);             // see README: check which value = leads on
   bmdPrevRaw = bmdRawSamples;
   bmdPrevOut = bmdOutSamples;
 }

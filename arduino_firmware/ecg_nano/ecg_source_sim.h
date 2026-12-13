@@ -6,6 +6,7 @@
 #include <Arduino.h>
 #include "ecg_protocol.h"
 #include "ecg_fifo.h"
+#include "ecg_filter.h"
 
 // One beat: 200 samples @ 250 Hz = 0.8 s = 75 bpm. Values = microvolts + 32768.
 static const uint16_t ECG_BEAT[] PROGMEM = {
@@ -57,7 +58,7 @@ void ecgSourceService() {
   if ((int32_t)(now - simNextUs) > 100000) simNextUs = now;   // >100 ms behind: resync
   while ((int32_t)(now - simNextUs) >= 0) {
     simNextUs += SIM_PERIOD_US;
-    ecgFifoPush(generateECGSample());
+    ecgEmitSample(generateECGSample());   // moving-average filter, then FIFO
   }
 }
 

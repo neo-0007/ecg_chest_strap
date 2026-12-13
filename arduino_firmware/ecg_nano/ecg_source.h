@@ -19,6 +19,7 @@
 
 #include "ecg_protocol.h"
 #include "ecg_fifo.h"
+#include "ecg_filter.h"     // moving-average smoothing (ECG_FILTER_ENABLE / ECG_FILTER_TAPS)
 
 #if ECG_SOURCE_BMD101
   #include "ecg_source_bmd101.h"
